@@ -9,16 +9,18 @@ import sys
 from asyncio import AbstractEventLoop
 from typing import Any
 
-from const import LutronConfig, LutronCoverInfo, LutronLightInfo, LutronSceneInfo
 from pylutron_caseta.smartbridge import Smartbridge
 from ucapi import button, cover, light
 from ucapi_framework import (
+    BaseConfigManager,
     BaseIntegrationDriver,
     ButtonAttributes,
     CoverAttributes,
     ExternalClientDevice,
     LightAttributes,
 )
+
+from const import LutronConfig, LutronCoverInfo, LutronLightInfo, LutronSceneInfo
 
 _LOG = logging.getLogger(__name__)
 
@@ -30,7 +32,7 @@ class SmartHub(ExternalClientDevice):
         self,
         device_config: LutronConfig,
         loop: AbstractEventLoop | None = None,
-        config_manager=None,
+        config_manager: BaseConfigManager[LutronConfig] | None = None,
         driver: BaseIntegrationDriver | None = None,
     ) -> None:
         """Create instance."""
@@ -141,23 +143,15 @@ class SmartHub(ExternalClientDevice):
         # Initialize state for each light device
         for light_info in self._lights:
             self._light_states[light_info.device_id] = LightAttributes(
-                STATE=light.States.ON
-                if light_info.current_state > 0
-                else light.States.OFF,
+                STATE=light.States.ON if light_info.current_state > 0 else light.States.OFF,
                 BRIGHTNESS=int(light_info.current_state * 255 / 100),
             )
             # Subscribe to light updates
-            self._lutron_smart_hub.add_subscriber(
-                light_info.device_id, self._update_lights
-            )
+            self._lutron_smart_hub.add_subscriber(light_info.device_id, self._update_lights)
 
         # Initialize state for each cover device
         for cover_info in self._covers:
-            state = (
-                cover.States.OPEN
-                if cover_info.current_state >= 5
-                else cover.States.CLOSED
-            )
+            state = cover.States.OPEN if cover_info.current_state >= 5 else cover.States.CLOSED
             self._cover_states[cover_info.device_id] = CoverAttributes(
                 STATE=state,
                 POSITION=cover_info.current_state,
@@ -204,9 +198,7 @@ class SmartHub(ExternalClientDevice):
             for entity in self._lights:
                 old_state = self._light_states.get(entity.device_id)
                 new_state = LightAttributes(
-                    STATE=light.States.ON
-                    if entity.current_state > 0
-                    else light.States.OFF,
+                    STATE=light.States.ON if entity.current_state > 0 else light.States.OFF,
                     BRIGHTNESS=int(entity.current_state * 255 / 100),
                 )
                 if old_state != new_state:
@@ -287,9 +279,7 @@ class SmartHub(ExternalClientDevice):
         if not self._lutron_smart_hub:
             _LOG.error("[%s] Not connected", self.log_id)
             return
-        scene: LutronSceneInfo | None = next(
-            (s for s in self.scenes if s.scene_id == scene_id), None
-        )
+        scene: LutronSceneInfo | None = next((s for s in self.scenes if s.scene_id == scene_id), None)
         if scene is None:
             _LOG.error("[%s] Scene %s not found", self.log_id, scene_id)
             return
@@ -297,9 +287,7 @@ class SmartHub(ExternalClientDevice):
             await self._lutron_smart_hub.activate_scene(scene.scene_id)
             self._scene = scene
         except Exception as err:  # pylint: disable=broad-exception-caught
-            _LOG.error(
-                "[%s] Error activating scene %s: %s", self.log_id, scene.name, err
-            )
+            _LOG.error("[%s] Error activating scene %s: %s", self.log_id, scene.name, err)
 
     async def turn_on_light(self, light_id: str, brightness: int | None = None) -> None:
         """Turn on a light with a specific brightness."""
@@ -313,9 +301,7 @@ class SmartHub(ExternalClientDevice):
                 await self._lutron_smart_hub.turn_on(light_id)
 
             # Convert Lutron brightness (0-100) back to ucapi (0-255)
-            ucapi_brightness = (
-                int(brightness * 255 / 100) if brightness is not None else 255
-            )
+            ucapi_brightness = int(brightness * 255 / 100) if brightness is not None else 255
             self._light_states[light_id] = LightAttributes(
                 STATE=light.States.ON,
                 BRIGHTNESS=ucapi_brightness,
@@ -338,9 +324,7 @@ class SmartHub(ExternalClientDevice):
             )
             self.push_update()
         except Exception as err:  # pylint: disable=broad-exception-caught
-            _LOG.error(
-                "[%s] Error turning off light %s: %s", self.log_id, light_id, err
-            )
+            _LOG.error("[%s] Error turning off light %s: %s", self.log_id, light_id, err)
 
     async def open_cover(self, cover_id: str) -> None:
         """Open a cover."""
@@ -399,9 +383,7 @@ class SmartHub(ExternalClientDevice):
             )
             self.push_update()
         except Exception as err:  # pylint: disable=broad-exception-caught
-            _LOG.error(
-                "[%s] Error setting cover %s position: %s", self.log_id, cover_id, err
-            )
+            _LOG.error("[%s] Error setting cover %s position: %s", self.log_id, cover_id, err)
 
     async def toggle_light(self, light_id: str) -> None:
         """Toggle a light."""
@@ -447,14 +429,8 @@ class SmartHub(ExternalClientDevice):
         ca_cert_path = os.path.join(data_path, "caseta-bridge.crt")
 
         # Check if any certificate files are missing
-        if (
-            not os.path.exists(key_path)
-            or not os.path.exists(cert_path)
-            or not os.path.exists(ca_cert_path)
-        ):
-            _LOG.debug(
-                "[%s] Certificate files missing, creating from config", self.log_id
-            )
+        if not os.path.exists(key_path) or not os.path.exists(cert_path) or not os.path.exists(ca_cert_path):
+            _LOG.debug("[%s] Certificate files missing, creating from config", self.log_id)
 
             with open(key_path, "w", encoding="utf-8") as key_file:
                 key_file.write(self._device_config.key)

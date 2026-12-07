@@ -58,6 +58,10 @@ docker run -d \
   ghcr.io/jackjpowell/uc-intg-lutron:latest
 ```
 
+Existing deployments with a saved custom command should remove it or set it to
+`/opt/venv/bin/python -u intg-lutron/driver.py` when upgrading. Recreate the container
+while preserving the `/config` volume. The image installs dependencies at build time.
+
 ### Docker Compose
 
 ```yaml
@@ -101,7 +105,36 @@ After installation, open the integration in your remote’s web interface:
 ## Contributing
 
 Contributions are welcome! Please open an issue or pull request.  
-See [CONTRIBUTING.md](CONTRIBUTING.md) if available.
+See [code and setup guidelines](docs/code_guidelines.md).
+
+```sh
+uv sync
+uv run python intg-lutron/driver.py
+```
+
+### Releases
+
+The build follows [uc-intg-demo](https://github.com/JackJPowell/uc-intg-demo/blob/main/.github/workflows/build.yml)
+and calls `JackJPowell/uc-intg-build/.github/workflows/build.yml@v1`.
+Keep `driver.json` and `pyproject.toml` versions equal, then push a matching `v` tag.
+For a manual release, select the same commit as an existing tag and enter its
+version without the `v` prefix. The shared workflow validates versions, generates checksums, and publishes the release
+using the matching changelog section for release notes. Manual runs do not create tags.
+
+Archives are named `uc-intg-lutron-<version>-aarch64.tar.gz` and extract directly
+to `driver.json` and `bin/driver` with its runtime libraries. The default SHA-256 checksum is published as `lutron_driver.hash`. Docker images remain
+`ghcr.io/jackjpowell/uc-intg-lutron`, supporting amd64 and arm64.
+
+The shared workflow currently uses `ubuntu-24.04-arm`, enforces a GLIBC symbol
+ceiling of 2.38, pins its own uv tooling, and builds Docker after packaging. These
+are upstream differences from the migration specification’s older runner, automatic
+lock updates, and parallel builds. Local and Docker commands reconcile the lockfile
+automatically. Keep it current before release; the upstream locked install may reject
+stale metadata. Native ARM64 CI and validation on a device with glibc 2.38 are still
+required; local x86_64 checks cannot establish device compatibility.
+
+When changing Python, update `.python-version` and the existing Docker base image
+together. No additional development image is required.
 
 ---
 

@@ -8,11 +8,12 @@ import sys
 from ipaddress import ip_address
 from typing import Any
 
-from const import LutronConfig
 from pylutron_caseta.pairing import async_pair
 from pylutron_caseta.smartbridge import Smartbridge
 from ucapi import RequestUserInput, SetupError
 from ucapi_framework import BaseSetupFlow
+
+from const import LutronConfig
 
 _LOG = logging.getLogger(__name__)
 
@@ -41,9 +42,7 @@ class LutronSetupFlow(BaseSetupFlow[LutronConfig]):
                     "field": {
                         "label": {
                             "value": {
-                                "en": (
-                                    "Please supply the IP address of your Lutron Caseta Device."
-                                ),
+                                "en": ("Please supply the IP address of your Lutron Caseta Device."),
                             }
                         }
                     },
@@ -93,9 +92,7 @@ class LutronSetupFlow(BaseSetupFlow[LutronConfig]):
             },
         ]
 
-    async def query_device(
-        self, input_values: dict[str, Any]
-    ) -> LutronConfig | SetupError | RequestUserInput:
+    async def query_device(self, input_values: dict[str, Any]) -> LutronConfig | SetupError | RequestUserInput:
         """
         Handle the artwork selection response and complete setup.
 
@@ -167,9 +164,7 @@ class LutronSetupFlow(BaseSetupFlow[LutronConfig]):
 
             except Exception as ex:  # pylint: disable=broad-exception-caught
                 _LOG.error("Unable to connect at IP: %s. Exception: %s", address, ex)
-                _LOG.info(
-                    "Please check if you entered the correct ip of the lutron hub"
-                )
+                _LOG.info("Please check if you entered the correct ip of the lutron hub")
                 return self.get_manual_entry_form()
         else:
             _LOG.info("No ip address entered")

@@ -1,12 +1,57 @@
 [project]
 name = "uc-intg-lutron"
-version = "1.1.3"
+version = "1.2.0"
 description = "Unfolded Circle Lutron Caseta Integration"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "pylutron-caseta==0.29.0",
-    "ucapi==0.7.0",
-    "ucapi-framework==1.9.8",
-    "zeroconf==0.151.5",
+    "pylutron-caseta==0.30.1",
+    "ucapi==0.8.0",
+    "ucapi-framework==1.10.0",
+    "zeroconf==0.154.0",
 ]
+
+[dependency-groups]
+test = ["pytest", "pytest-cov"]
+lint = ["ruff"]
+typing = ["mypy"]
+build = ["pyinstaller>=6,<7"]
+dev = [
+  "pylint",
+  "flake8-docstrings",
+  "flake8",
+  "black",
+  "isort",
+  {include-group = "test"},
+  {include-group = "lint"},
+  {include-group = "typing"},
+  {include-group = "build"},
+]
+
+[tool.ruff]
+# Match the minimum supported version in requires-python (uv uses 3.14 locally).
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bridge", "button", "const", "cover", "discover", "driver", "light", "setup"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["intg-lutron"]
+check_untyped_defs = true
+disallow_untyped_defs = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# Analyze annotated dependency sources even when py.typed markers are missing.
+# Analyze their source so application calls are still checked.
+module = ["ucapi", "ucapi.*", "ucapi_framework", "ucapi_framework.*", "pylutron_caseta", "pylutron_caseta.*"]
+follow_untyped_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["intg-lutron"]

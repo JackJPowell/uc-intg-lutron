@@ -8,11 +8,12 @@ import logging
 from typing import Any
 
 import ucapi
-from bridge import LutronCoverInfo, SmartHub
-from const import LutronConfig
 from ucapi import EntityTypes, cover
 from ucapi_framework import create_entity_id
 from ucapi_framework.entities import CoverEntity
+
+from bridge import LutronCoverInfo, SmartHub
+from const import LutronConfig
 
 _LOG = logging.getLogger(__name__)
 
@@ -33,9 +34,7 @@ class LutronCover(CoverEntity):
         self._cover_id = cover_info.device_id
 
         super().__init__(
-            create_entity_id(
-                EntityTypes.COVER, config.identifier, cover_info.device_id
-            ),
+            create_entity_id(EntityTypes.COVER, config.identifier, cover_info.device_id),
             cover_info.name,
             features=[
                 cover.Features.OPEN,
@@ -80,9 +79,7 @@ class LutronCover(CoverEntity):
         :param params: optional command parameters
         :return: status code of the command. StatusCodes.OK if the command succeeded.
         """
-        _LOG.info(
-            "Got %s command request: %s %s", entity.id, cmd_id, params if params else ""
-        )
+        _LOG.info("Got %s command request: %s %s", entity.id, cmd_id, params if params else "")
 
         if not self.device:
             _LOG.error("Device not available")
@@ -99,9 +96,7 @@ class LutronCover(CoverEntity):
                 case cover.Commands.POSITION:
                     if params and "position" in params:
                         position = params["position"]
-                        await self.device.set_cover_position(
-                            cover_id=self._cover_id, position=position
-                        )
+                        await self.device.set_cover_position(cover_id=self._cover_id, position=position)
 
         except Exception as ex:  # pylint: disable=broad-except
             _LOG.error("Error executing command %s: %s", cmd_id, ex)

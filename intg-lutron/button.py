@@ -8,10 +8,11 @@ import logging
 from typing import Any
 
 import ucapi
-from bridge import SmartHub
-from const import LutronConfig, LutronSceneInfo
 from ucapi import EntityTypes, button
 from ucapi_framework import ButtonEntity, create_entity_id
+
+from bridge import SmartHub
+from const import LutronConfig, LutronSceneInfo
 
 _LOG = logging.getLogger(__name__)
 
@@ -69,9 +70,7 @@ class LutronButton(ButtonEntity):
         :param params: optional command parameters
         :return: status code of the command. StatusCodes.OK if the command succeeded.
         """
-        _LOG.info(
-            "Got %s command request: %s %s", entity.id, cmd_id, params if params else ""
-        )
+        _LOG.info("Got %s command request: %s %s", entity.id, cmd_id, params if params else "")
 
         if not self.device:
             _LOG.error("Device not available")

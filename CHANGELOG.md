@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Adopt the demo shared release workflow and Python 3.14 with committed uv dependencies.
+- Mirror demo Ruff, mypy, and pytest defaults and correct application typing.
+- Use the explicit dependency environment for Docker startup and build-time imports.
+- Repair the existing development Compose build path; preserve the configuration volume when recreating deployments.
+
 ## v1.1.1 - 2026-03-09
 
 ### Changes

@@ -1,48 +1,31 @@
-# Code Style
+# Code style and tooling
 
-- Code line length: 120
-- Use double quotes as default (don't mix and match for simple quoting, checked with pylint).
-- Configuration:
-    - `.pylint.rc` for pylint
-    - `setup.cfg` for flake8 and isort
-
-## Tooling
-
-Install all code linting tools:
+Use Python 3.14 and [uv](https://docs.astral.sh/uv/). The application minimum remains Python 3.11.
+`pyproject.toml` declares dependencies and `uv.lock` records the preferred versions.
 
 ```shell
-pip3 install -r test-requirements.txt
+uv sync
+uv run python intg-lutron/driver.py
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+uv run pytest
 ```
 
-### Verify
+Ruff uses a 120 character line length. Its lint, import sorting, formatting, mypy,
+and pytest settings mirror uc-intg-demo, with this project's modules and tests.
+Existing pylint, flake8, Black, and isort tools remain available in the dev group.
+The test, lint, typing, and build groups can also be installed independently.
 
-The following tests are run as GitHub action for each push on the main branch and for pull requests.
-They can also be run anytime on a local developer machine:
-```shell
-python -m pylint intg-lutron
-python -m flake8 intg-lutron --count --show-source --statistics
-python -m isort intg-lutron/. --check --verbose 
-python -m black intg-lutron --check --verbose --line-length 120
-```
+Change dependencies with `uv add LIBRARY` or `uv add --dev TOOL`, then commit both
+`pyproject.toml` and `uv.lock`. Use `uv lock --upgrade-package PACKAGE` for a deliberate
+upgrade. Normal `uv sync` and `uv run` reconcile metadata automatically, including
+version-only changes. No lockfile freshness hook is required.
 
-Linting integration in PyCharm/IntelliJ IDEA:
-1. Install plugin [Pylint](https://plugins.jetbrains.com/plugin/11084-pylint)
-2. Open Pylint window and run a scan: `Check Module` or `Check Current File`
+Install the local version-checking hook once per clone with `bash setup.sh`.
+It checks driver.json and pyproject.toml from the commit being tagged.
 
-### Format Code
-```shell
-python -m black intg-lutron --line-length 120
-```
-
-PyCharm/IntelliJ IDEA integration:
-1. Go to `Preferences or Settings -> Tools -> Black`
-2. Configure:
-- Python interpreter
-- Use Black formatter: `On code reformat` & optionally `On save`
-- Arguments: `--line-length 120`
-
-### Sort Imports
-
-```shell
-python -m isort intg-lutron/.
-```
+The existing `dev/docker-compose.yml` uses the production Dockerfile and a source
+bind mount. Run `docker compose -f dev/docker-compose.yml up --build` after changing
+dependencies. The environment lives in `/opt/venv`, outside the source mount.
+Restart the service to pick up Python source edits.

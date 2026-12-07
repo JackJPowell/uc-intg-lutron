@@ -10,6 +10,8 @@ import asyncio
 import logging
 import os
 
+from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
+
 from bridge import SmartHub
 from button import LutronButton
 from const import LutronConfig
@@ -17,12 +19,11 @@ from cover import LutronCover
 from discover import LutronDiscovery
 from light import LutronLight
 from setup import LutronSetupFlow
-from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
 
 _LOG = logging.getLogger("driver")
 
 
-async def main():
+async def main() -> None:
     """Start the Remote Two/3 integration driver."""
     logging.basicConfig()
 
@@ -32,18 +33,12 @@ async def main():
     logging.getLogger("discover").setLevel(level)
     logging.getLogger("setup").setLevel(level)
 
-    driver = BaseIntegrationDriver(
+    driver: BaseIntegrationDriver[SmartHub, LutronConfig] = BaseIntegrationDriver(
         device_class=SmartHub,
         entity_classes=[
-            lambda cfg, dev: [
-                LutronLight(cfg, light_info, dev) for light_info in dev.lights
-            ],
-            lambda cfg, dev: [
-                LutronCover(cfg, cover_info, dev) for cover_info in dev.covers
-            ],
-            lambda cfg, dev: [
-                LutronButton(cfg, scene_info, dev) for scene_info in dev.scenes
-            ],
+            lambda cfg, dev: [LutronLight(cfg, light_info, dev) for light_info in dev.lights],
+            lambda cfg, dev: [LutronCover(cfg, cover_info, dev) for cover_info in dev.covers],
+            lambda cfg, dev: [LutronButton(cfg, scene_info, dev) for scene_info in dev.scenes],
         ],
         require_connection_before_registry=True,
     )

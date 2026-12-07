@@ -9,11 +9,12 @@ import re
 from typing import Any
 
 import ucapi
-from bridge import LutronLightInfo, SmartHub
-from const import LutronConfig
 from ucapi import EntityTypes, light
 from ucapi.light import Attributes, States
 from ucapi_framework import LightEntity, create_entity_id
+
+from bridge import LutronLightInfo, SmartHub
+from const import LutronConfig
 
 _LOG = logging.getLogger(__name__)
 
@@ -88,9 +89,7 @@ class LutronLight(LightEntity):
         :param params: optional command parameters
         :return: status code of the command. StatusCodes.OK if the command succeeded.
         """
-        _LOG.info(
-            "Got %s command request: %s %s", entity.id, cmd_id, params if params else ""
-        )
+        _LOG.info("Got %s command request: %s %s", entity.id, cmd_id, params if params else "")
 
         if not self.device:
             _LOG.error("Device not available")
@@ -111,9 +110,7 @@ class LutronLight(LightEntity):
                             )
                             return ucapi.StatusCodes.BAD_REQUEST
 
-                    await self.device.turn_on_light(
-                        f"{self.identifier}", brightness=brightness
-                    )
+                    await self.device.turn_on_light(f"{self.identifier}", brightness=brightness)
                 case light.Commands.OFF:
                     _LOG.debug("Sending OFF command to Light")
                     await self.device.turn_off_light(f"{self.identifier}")
