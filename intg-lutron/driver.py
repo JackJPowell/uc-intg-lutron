@@ -7,8 +7,6 @@ This module implements a Unfolded Circle integration driver for Lutron devices.
 """
 
 import asyncio
-import logging
-import os
 
 from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
 
@@ -20,18 +18,10 @@ from discover import LutronDiscovery
 from light import LutronLight
 from setup import LutronSetupFlow
 
-_LOG = logging.getLogger("driver")
-
 
 async def main() -> None:
     """Start the Remote Two/3 integration driver."""
-    logging.basicConfig()
-
-    level = os.getenv("UC_LOG_LEVEL", "DEBUG").upper()
-    logging.getLogger("bridge").setLevel(level)
-    logging.getLogger("driver").setLevel(level)
-    logging.getLogger("discover").setLevel(level)
-    logging.getLogger("setup").setLevel(level)
+    BaseIntegrationDriver.configure_logging()
 
     driver: BaseIntegrationDriver[SmartHub, LutronConfig] = BaseIntegrationDriver(
         device_class=SmartHub,
@@ -43,20 +33,23 @@ async def main() -> None:
         require_connection_before_registry=True,
     )
 
-    driver.config_manager = BaseConfigManager(
-        get_config_path(driver.api.config_dir_path),
-        driver.on_device_added,
-        driver.on_device_removed,
-        config_class=LutronConfig,
-    )
+    try:
+        driver.config_manager = BaseConfigManager(
+            get_config_path(driver.api.config_dir_path),
+            driver.on_device_added,
+            driver.on_device_removed,
+            config_class=LutronConfig,
+        )
 
-    await driver.register_all_device_instances()
+        await driver.register_all_device_instances()
 
-    discovery = LutronDiscovery(service_type="_lutron._tcp.local.", timeout=2)
-    setup_handler = LutronSetupFlow.create_handler(driver, discovery)
-    await driver.api.init("driver.json", setup_handler)
+        discovery = LutronDiscovery(service_type="_lutron._tcp.local.", timeout=2)
+        setup_handler = LutronSetupFlow.create_handler(driver, discovery)
+        await driver.api.init("driver.json", setup_handler)
 
-    await asyncio.Future()
+        await driver.run()
+    finally:
+        await driver.shutdown()
 
 
 if __name__ == "__main__":

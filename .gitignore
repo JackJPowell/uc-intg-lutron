@@ -109,4 +109,3 @@ tools/licenses.md
 
 .venv/
 .ruff_cache/
-.mypy_cache/

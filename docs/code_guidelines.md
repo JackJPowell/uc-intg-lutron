@@ -1,5 +1,8 @@
 # Code style and tooling
 
+See [the lifecycle contract](lifecycle.md) for device hooks, ownership, driver
+policies and offline reproducers for dependency limitations.
+
 Use Python 3.14 and [uv](https://docs.astral.sh/uv/). The application minimum remains Python 3.11.
 `pyproject.toml` declares dependencies and `uv.lock` records the preferred versions.
 
@@ -8,12 +11,13 @@ uv sync
 uv run python intg-lutron/driver.py
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy
+uv run ty check
 uv run pytest
 ```
 
-Ruff uses a 120 character line length. Its lint, import sorting, formatting, mypy,
-and pytest settings mirror uc-intg-demo, with this project's modules and tests.
+Ruff uses a 120 character line length. ty checks the application in `intg-lutron`
+against the Python 3.11 minimum, including annotated dependency sources. The
+build workflow at v1.0.1 detects the ty configuration and runs `ty check` in CI.
 Existing pylint, flake8, Black, and isort tools remain available in the dev group.
 The test, lint, typing, and build groups can also be installed independently.
 

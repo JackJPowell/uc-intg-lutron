@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 from asyncio import AbstractEventLoop
+from functools import partial
 from typing import Any
 
 from pylutron_caseta.smartbridge import Smartbridge
@@ -127,12 +128,11 @@ class SmartHub(ExternalClientDevice):
         )
 
     async def connect_client(self) -> None:
-        """Connect the Smartbridge client."""
-        # Ensure certificate files exist before connecting
-        self._ensure_certificate_files()
-
+        """Connect and populate required entity data before framework readiness."""
         self._lutron_smart_hub = self._client
         await self._lutron_smart_hub.connect()
+        if not self.check_client_connected():
+            raise ConnectionError("Smartbridge initialization completed without a live connection")
         _LOG.info("[%s] Connected to Lutron device", self.log_id)
 
         # Populate lights, covers, and scenes after connection
@@ -147,7 +147,9 @@ class SmartHub(ExternalClientDevice):
                 BRIGHTNESS=int(light_info.current_state * 255 / 100),
             )
             # Subscribe to light updates
-            self._lutron_smart_hub.add_subscriber(light_info.device_id, self._update_lights)
+            self._lutron_smart_hub.add_subscriber(
+                light_info.device_id, partial(self._update_lights, self._lutron_smart_hub)
+            )
 
         # Initialize state for each cover device
         for cover_info in self._covers:
@@ -166,10 +168,23 @@ class SmartHub(ExternalClientDevice):
         self.push_update()
 
     async def disconnect_client(self) -> None:
-        """Disconnect the Smartbridge client."""
-        if self._lutron_smart_hub:
-            await self._lutron_smart_hub.close()
-            self._lutron_smart_hub = None
+        """Close the framework-owned client, including partially initialized clients."""
+        client = self._client
+        # Stop commands/callbacks from using the client while it is closing, even
+        # if the library raises from close(). The framework clears _client.
+        self._lutron_smart_hub = None
+        if client is not None:
+            await client.close()
+
+    async def cleanup_resources(self) -> None:
+        """Discard cached state after failed startup or full disconnection."""
+        self._lights.clear()
+        self._covers.clear()
+        self._scenes.clear()
+        self._scene = None
+        self._light_states.clear()
+        self._cover_states.clear()
+        self._button_states.clear()
 
     def check_client_connected(self) -> bool:
         """Check if the Smartbridge client is connected."""
@@ -187,9 +202,10 @@ class SmartHub(ExternalClientDevice):
         """Get button state by scene_id."""
         return self._button_states.get(scene_id)
 
-    def _update_lights(self) -> None:
+    def _update_lights(self, client: Smartbridge) -> None:
         """Update light states from Lutron hub and notify subscribed entities."""
-        if not self._lutron_smart_hub:
+        # Library workers may deliver queued callbacks after close() returns.
+        if self._lutron_smart_hub is not client:
             return
         try:
             self._lights = self.get_lights()
@@ -211,7 +227,7 @@ class SmartHub(ExternalClientDevice):
         except Exception:  # pylint: disable=broad-exception-caught
             _LOG.exception("[%s] Light update error", self.log_id)
 
-    def get_lights(self) -> list[Any]:
+    def get_lights(self) -> list[LutronLightInfo]:
         """Return the list of light entities."""
         if not self._lutron_smart_hub:
             return []
@@ -241,7 +257,7 @@ class SmartHub(ExternalClientDevice):
             )
         return light_list
 
-    def get_covers(self) -> list[Any]:
+    def get_covers(self) -> list[LutronCoverInfo]:
         """Return the list of cover entities."""
         if not self._lutron_smart_hub:
             return []
@@ -259,7 +275,7 @@ class SmartHub(ExternalClientDevice):
             )
         return cover_list
 
-    def get_scenes(self) -> list[Any]:
+    def get_scenes(self) -> list[LutronSceneInfo]:
         """Return the list of scene entities."""
         if not self._lutron_smart_hub:
             return []
@@ -276,7 +292,10 @@ class SmartHub(ExternalClientDevice):
 
     async def activate_scene(self, scene_id: str) -> None:
         """Activate a scene."""
-        if not self._lutron_smart_hub:
+        # Commands can outlive disconnect. Capture the owner and only publish
+        # their result while it is still current (the same rule applies below).
+        client = self._lutron_smart_hub
+        if client is None:
             _LOG.error("[%s] Not connected", self.log_id)
             return
         scene: LutronSceneInfo | None = next((s for s in self.scenes if s.scene_id == scene_id), None)
@@ -284,24 +303,29 @@ class SmartHub(ExternalClientDevice):
             _LOG.error("[%s] Scene %s not found", self.log_id, scene_id)
             return
         try:
-            await self._lutron_smart_hub.activate_scene(scene.scene_id)
+            await client.activate_scene(scene.scene_id)
+            if self._lutron_smart_hub is not client:
+                return
             self._scene = scene
         except Exception as err:  # pylint: disable=broad-exception-caught
             _LOG.error("[%s] Error activating scene %s: %s", self.log_id, scene.name, err)
 
     async def turn_on_light(self, light_id: str, brightness: int | None = None) -> None:
         """Turn on a light with a specific brightness."""
-        if not self._lutron_smart_hub:
+        client = self._lutron_smart_hub
+        if client is None:
             _LOG.error("[%s] Not connected", self.log_id)
             return
         try:
             if brightness is not None:
-                await self._lutron_smart_hub.set_value(light_id, brightness)
+                await client.set_value(light_id, brightness)
             else:
-                await self._lutron_smart_hub.turn_on(light_id)
+                await client.turn_on(light_id)
 
             # Convert Lutron brightness (0-100) back to ucapi (0-255)
             ucapi_brightness = int(brightness * 255 / 100) if brightness is not None else 255
+            if self._lutron_smart_hub is not client:
+                return
             self._light_states[light_id] = LightAttributes(
                 STATE=light.States.ON,
                 BRIGHTNESS=ucapi_brightness,
@@ -312,12 +336,15 @@ class SmartHub(ExternalClientDevice):
 
     async def turn_off_light(self, light_id: str) -> None:
         """Turn off a light."""
-        if not self._lutron_smart_hub:
+        client = self._lutron_smart_hub
+        if client is None:
             _LOG.error("[%s] Not connected", self.log_id)
             return
         try:
-            await self._lutron_smart_hub.turn_off(light_id)
+            await client.turn_off(light_id)
 
+            if self._lutron_smart_hub is not client:
+                return
             self._light_states[light_id] = LightAttributes(
                 STATE=light.States.OFF,
                 BRIGHTNESS=0,
@@ -328,12 +355,15 @@ class SmartHub(ExternalClientDevice):
 
     async def open_cover(self, cover_id: str) -> None:
         """Open a cover."""
-        if not self._lutron_smart_hub:
+        client = self._lutron_smart_hub
+        if client is None:
             _LOG.error("[%s] Not connected", self.log_id)
             return
         try:
-            await self._lutron_smart_hub.set_value(cover_id, 100)
+            await client.set_value(cover_id, 100)
 
+            if self._lutron_smart_hub is not client:
+                return
             self._cover_states[cover_id] = CoverAttributes(
                 STATE=cover.States.OPEN,
                 POSITION=100,
@@ -344,12 +374,15 @@ class SmartHub(ExternalClientDevice):
 
     async def close_cover(self, cover_id: str) -> None:
         """Close a cover."""
-        if not self._lutron_smart_hub:
+        client = self._lutron_smart_hub
+        if client is None:
             _LOG.error("[%s] Not connected", self.log_id)
             return
         try:
-            await self._lutron_smart_hub.set_value(cover_id, 0)
+            await client.set_value(cover_id, 0)
 
+            if self._lutron_smart_hub is not client:
+                return
             self._cover_states[cover_id] = CoverAttributes(
                 STATE=cover.States.CLOSED,
                 POSITION=0,
@@ -360,22 +393,26 @@ class SmartHub(ExternalClientDevice):
 
     async def stop_cover(self, cover_id: str) -> None:
         """Stop a cover."""
-        if not self._lutron_smart_hub:
+        client = self._lutron_smart_hub
+        if client is None:
             _LOG.error("[%s] Not connected", self.log_id)
             return
         try:
-            await self._lutron_smart_hub.stop_cover(cover_id)
+            await client.stop_cover(cover_id)
         except Exception as err:  # pylint: disable=broad-exception-caught
             _LOG.error("[%s] Error stopping cover %s: %s", self.log_id, cover_id, err)
 
     async def set_cover_position(self, cover_id: str, position: int) -> None:
         """Set cover position (0-100)."""
-        if not self._lutron_smart_hub:
+        client = self._lutron_smart_hub
+        if client is None:
             _LOG.error("[%s] Not connected", self.log_id)
             return
         try:
-            await self._lutron_smart_hub.set_value(cover_id, position)
+            await client.set_value(cover_id, position)
 
+            if self._lutron_smart_hub is not client:
+                return
             state = cover.States.OPEN if position >= 5 else cover.States.CLOSED
             self._cover_states[cover_id] = CoverAttributes(
                 STATE=state,
@@ -387,16 +424,19 @@ class SmartHub(ExternalClientDevice):
 
     async def toggle_light(self, light_id: str) -> None:
         """Toggle a light."""
-        if not self._lutron_smart_hub:
+        client = self._lutron_smart_hub
+        if client is None:
             _LOG.error("[%s] Not connected", self.log_id)
             return
         try:
-            is_on = self._lutron_smart_hub.is_on(light_id)
+            is_on = client.is_on(light_id)
             if is_on:
-                await self._lutron_smart_hub.turn_off(light_id)
+                await client.turn_off(light_id)
             else:
-                await self._lutron_smart_hub.turn_on(light_id)
+                await client.turn_on(light_id)
 
+            if self._lutron_smart_hub is not client:
+                return
             self._light_states[light_id] = LightAttributes(
                 STATE=light.States.ON if not is_on else light.States.OFF,
                 BRIGHTNESS=255 if not is_on else 0,
