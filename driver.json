@@ -1,6 +1,6 @@
 {
   "driver_id": "lutron_driver",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "min_core_api": "0.20.0",
   "name": { "en": "Lutron Caseta" },
   "icon": "uc:lightbulb",
@@ -38,8 +38,13 @@
             }
           }
         }
+      },
+      {
+        "id": "uc.expert",
+        "label": { "en": "Advanced setup" },
+        "field": { "checkbox": { "value": false } }
       }
     ]
   },
-  "release_date": "2026-12-20"
+  "release_date": "2026-12-31"
 }
